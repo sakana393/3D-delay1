@@ -1,0 +1,44 @@
+name: Build plug-in
+
+on:
+  push:
+  workflow_dispatch:
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-14, windows-2022]
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Configure
+        run: cmake -B build -DCMAKE_BUILD_TYPE=Release
+
+      - name: Build
+        run: cmake --build build --config Release --parallel 4
+
+      - name: Ad-hoc sign (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          cd "build/SpatialDelay3D_artefacts/Release"
+          codesign --force --deep --sign - "VST3/3D Delay.vst3"
+          codesign --force --deep --sign - "AU/3D Delay.component"
+          codesign --force --deep --sign - "Standalone/3D Delay.app"
+          ditto -c -k --keepParent "VST3/3D Delay.vst3" ../../../3D-Delay-VST3-macOS.zip
+          ditto -c -k --keepParent "AU/3D Delay.component" ../../../3D-Delay-AU-macOS.zip
+          ditto -c -k --keepParent "Standalone/3D Delay.app" ../../../3D-Delay-Standalone-macOS.zip
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          Compress-Archive -Path "build/SpatialDelay3D_artefacts/Release/VST3/3D Delay.vst3" -DestinationPath 3D-Delay-VST3-Windows.zip
+          Compress-Archive -Path "build/SpatialDelay3D_artefacts/Release/Standalone/3D Delay.exe" -DestinationPath 3D-Delay-Standalone-Windows.zip
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: 3D-Delay-${{ runner.os }}
+          path: 3D-Delay-*.zip
